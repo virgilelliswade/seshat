@@ -98,7 +98,9 @@ object FountainSerializer {
                 }
                 BlockType.DIALOGUE, BlockType.COMIC_BALLOON -> {
                     val formatted = RichTextHelper.toFountainString(block.text, block.formats).trim()
-                    sb.append(formatted).append("\n\n")
+                    val nextBlock = blocks.getOrNull(i + 1)
+                    val trailingNewlines = if (nextBlock?.type == BlockType.PARENTHETICAL) "\n" else "\n\n"
+                    sb.append(formatted).append(trailingNewlines)
                 }
                 BlockType.TRANSITION, BlockType.STAGE_CURTAIN -> {
                     val upper = block.text.trim().uppercase(Locale.US)

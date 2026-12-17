@@ -1221,10 +1221,17 @@ class ScreenplayViewModel : ViewModel() {
                         return@update buildUpdatedState(current, updatedBlocks, focusedBlockId = blockId)
                     }
                     BlockType.CHARACTER -> {
-                        val newBlock = ScreenplayBlock(type = BlockType.PARENTHETICAL, text = "")
-                        val mutableBlocks = current.blocks.toMutableList()
-                        mutableBlocks.add(index + 1, newBlock)
-                        return@update buildUpdatedState(current, mutableBlocks, focusedBlockId = newBlock.id)
+                        if (currentBlock.text.isEmpty()) {
+                            val updatedBlocks = current.blocks.map { block ->
+                                if (block.id == blockId) block.copy(type = BlockType.PARENTHETICAL, text = "") else block
+                            }
+                            return@update buildUpdatedState(current, updatedBlocks, focusedBlockId = blockId)
+                        } else {
+                            val newBlock = ScreenplayBlock(type = BlockType.PARENTHETICAL, text = "")
+                            val mutableBlocks = current.blocks.toMutableList()
+                            mutableBlocks.add(index + 1, newBlock)
+                            return@update buildUpdatedState(current, mutableBlocks, focusedBlockId = newBlock.id)
+                        }
                     }
                     BlockType.DIALOGUE -> {
                         val newBlock = ScreenplayBlock(type = BlockType.PARENTHETICAL, text = "")
@@ -1318,11 +1325,23 @@ class ScreenplayViewModel : ViewModel() {
                     buildUpdatedState(current, updatedBlocks, focusedBlockId = blockId)
                 }
                 BlockType.CHARACTER -> {
-                    // Tab on Character inserts a Parenthetical block immediately below it
-                    val newBlock = ScreenplayBlock(type = BlockType.PARENTHETICAL, text = "")
-                    val mutableBlocks = current.blocks.toMutableList()
-                    mutableBlocks.add(index + 1, newBlock)
-                    buildUpdatedState(current, mutableBlocks, focusedBlockId = newBlock.id)
+                    if (currentBlock.text.isEmpty()) {
+                        // Empty character block -> convert in place to Parenthetical (no ghost blank line)
+                        val updatedBlocks = current.blocks.map { block ->
+                            if (block.id == blockId) {
+                                block.copy(type = BlockType.PARENTHETICAL, text = "")
+                            } else {
+                                block
+                            }
+                        }
+                        buildUpdatedState(current, updatedBlocks, focusedBlockId = blockId)
+                    } else {
+                        // Tab on Character inserts a Parenthetical block immediately below it
+                        val newBlock = ScreenplayBlock(type = BlockType.PARENTHETICAL, text = "")
+                        val mutableBlocks = current.blocks.toMutableList()
+                        mutableBlocks.add(index + 1, newBlock)
+                        buildUpdatedState(current, mutableBlocks, focusedBlockId = newBlock.id)
+                    }
                 }
                 BlockType.DIALOGUE -> {
                     if (currentBlock.text.isEmpty()) {

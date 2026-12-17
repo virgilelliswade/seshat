@@ -73,7 +73,7 @@ fun FormattedPageCanvas(
                 val parentheticalWidth = pageWidth * (ScreenplayLayoutStandards.PARENTHETICAL_WIDTH_INCHES / ScreenplayLayoutStandards.PAGE_WIDTH_INCHES)
 
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    elements.forEach { element ->
+                    elements.forEachIndexed { idx, element ->
                         when (element) {
                             is ScreenplayElement.SceneHeading -> {
                                 Spacer(modifier = Modifier.height(18.dp))
@@ -127,7 +127,9 @@ fun FormattedPageCanvas(
                                         .padding(start = dialogueOffset)
                                         .width(dialogueWidth)
                                 )
-                                Spacer(modifier = Modifier.height(10.dp))
+                                if (elements.getOrNull(idx + 1) !is ScreenplayElement.Parenthetical) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                }
                             }
                             is ScreenplayElement.Transition -> {
                                 Spacer(modifier = Modifier.height(8.dp))

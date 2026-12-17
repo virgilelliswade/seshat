@@ -288,9 +288,10 @@ object PdfExporter {
                 // Add blank line between blocks (Hollywood standard spacing)
                 if (bIdx < pageBlocks.size - 1) {
                     val nextBlock = pageBlocks[bIdx + 1]
-                    // Do not add double blank line between Character and Parenthetical/Dialogue, or Parenthetical and Dialogue
+                    // Do not add blank line between Character -> Parenthetical/Dialogue, Parenthetical -> Dialogue, or Dialogue -> Parenthetical
                     val isContinuousDialogue = (block.type == BlockType.CHARACTER && (nextBlock.type == BlockType.PARENTHETICAL || nextBlock.type == BlockType.DIALOGUE)) ||
-                            (block.type == BlockType.PARENTHETICAL && nextBlock.type == BlockType.DIALOGUE)
+                            (block.type == BlockType.PARENTHETICAL && nextBlock.type == BlockType.DIALOGUE) ||
+                            (block.type == BlockType.DIALOGUE && nextBlock.type == BlockType.PARENTHETICAL)
                     if (!isContinuousDialogue) {
                         currentY += LINE_HEIGHT
                         // Hollywood standard: 2 blank lines before Scene Heading (if not at top of page)
