@@ -2068,6 +2068,7 @@ private fun EditorCanvas(
         EditorCanvasActions(viewModel, context, onToggleDictation)
     }
     val formattingController = rememberEditorFormattingController()
+    val editorClipboardManager = LocalClipboardManager.current
 
     CompositionLocalProvider(LocalEditorFormattingController provides formattingController) {
         BoxWithConstraints(
@@ -2083,6 +2084,34 @@ private fun EditorCanvas(
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown) {
                         val isCmdOrCtrl = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+                        if (uiState.highlightedBlockIds.isNotEmpty()) {
+                            if (keyEvent.key == Key.Backspace || keyEvent.key == Key.Delete) {
+                                actions.deleteHighlight()
+                                return@onPreviewKeyEvent true
+                            }
+                            if (isCmdOrCtrl && keyEvent.key == Key.C) {
+                                val selBlocks = uiState.blocks.filter { uiState.highlightedBlockIds.contains(it.id) }
+                                editorClipboardManager.setText(AnnotatedString(selBlocks.joinToString("\n\n") { it.text }))
+                                return@onPreviewKeyEvent true
+                            }
+                            if (isCmdOrCtrl && keyEvent.key == Key.X && !keyEvent.isShiftPressed) {
+                                val selBlocks = uiState.blocks.filter { uiState.highlightedBlockIds.contains(it.id) }
+                                editorClipboardManager.setText(AnnotatedString(selBlocks.joinToString("\n\n") { it.text }))
+                                actions.deleteHighlight()
+                                return@onPreviewKeyEvent true
+                            }
+                            if (isCmdOrCtrl && keyEvent.key == Key.V) {
+                                val clipText = editorClipboardManager.getText()?.text
+                                if (!clipText.isNullOrBlank()) {
+                                    actions.pasteOverHighlight(clipText)
+                                    return@onPreviewKeyEvent true
+                                }
+                            }
+                            if (keyEvent.key == Key.Escape) {
+                                actions.clearHighlight()
+                                return@onPreviewKeyEvent true
+                            }
+                        }
                         if (isCmdOrCtrl && keyEvent.key == Key.S) {
                             onSaveProject()
                             return@onPreviewKeyEvent true
@@ -2652,6 +2681,18 @@ private fun EditorCanvas(
                         val selBlocks = uiState.blocks.filter { uiState.highlightedBlockIds.contains(it.id) }
                         val textToCopy = selBlocks.joinToString("\n\n") { it.text }
                         clipboardManager.setText(AnnotatedString(textToCopy))
+                    },
+                    onCutHighlight = {
+                        val selBlocks = uiState.blocks.filter { uiState.highlightedBlockIds.contains(it.id) }
+                        val textToCopy = selBlocks.joinToString("\n\n") { it.text }
+                        clipboardManager.setText(AnnotatedString(textToCopy))
+                        actions.deleteHighlight()
+                    },
+                    onPasteHighlight = {
+                        val clipText = clipboardManager.getText()?.text
+                        if (!clipText.isNullOrBlank()) {
+                            actions.pasteOverHighlight(clipText)
+                        }
                     },
                     onDeleteHighlight = actions::deleteHighlight,
                     onClearHighlight = actions::clearHighlight
@@ -3647,6 +3688,8 @@ private fun DualDialogueActionBar(
     onMakeDual: () -> Unit,
     onSeparateDual: () -> Unit,
     onCopyHighlight: () -> Unit = {},
+    onCutHighlight: () -> Unit = {},
+    onPasteHighlight: () -> Unit = {},
     onDeleteHighlight: () -> Unit = {},
     onClearHighlight: () -> Unit,
     modifier: Modifier = Modifier
@@ -3727,6 +3770,50 @@ private fun DualDialogueActionBar(
                             text = "📋 COPY",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = ElectrumGold,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        )
+                    }
+                }
+
+                // Cut Selected Blocks
+                Surface(
+                    color = ObsidianSurfaceVariant,
+                    shape = RoundedCornerShape(0.dp),
+                    border = BorderStroke(1.dp, ElectrumGold.copy(alpha = 0.35f)),
+                    modifier = Modifier.clickable { onCutHighlight() }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "✂️ CUT",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = ElectrumGold,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        )
+                    }
+                }
+
+                // Paste Over Selected Blocks
+                Surface(
+                    color = ObsidianSurfaceVariant,
+                    shape = RoundedCornerShape(0.dp),
+                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f)),
+                    modifier = Modifier.clickable { onPasteHighlight() }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "📥 PASTE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = Color(0xFF38BDF8),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp
                             )
@@ -4558,6 +4645,21 @@ private fun ScreenplayBlockItem(
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
                             .onFocusChanged { if (it.isFocused) callbacks.onFocused() }
+                            .wordSelectAndCrossBlockDrag(
+                                key = block.id,
+                                getText = { textFieldValue.text },
+                                getTextLayoutResult = { textLayoutResult },
+                                onSelectRange = { range ->
+                                    textFieldValue = textFieldValue.copy(selection = range)
+                                },
+                                getBlockCoordinates = { blockCoordinates },
+                                onCrossBlockDragStart = { callbacks.onDragHighlightStart() },
+                                onCrossBlockDragMove = { rootY -> callbacks.onDragHighlightMove(rootY) },
+                                onCrossBlockDragEnd = { callbacks.onDragHighlightEnd() },
+                                onSingleTapClearMultiHighlight = {
+                                    if (config.isHighlighted) callbacks.onClearHighlight()
+                                }
+                            )
                             .onPreviewKeyEvent { keyEvent ->
                                 handleBlockPreviewKeyEvent(
                                     keyEvent = keyEvent,

@@ -57,6 +57,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -111,6 +114,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.widthIn
@@ -4986,18 +4990,36 @@ private fun InsetPlotEditor(
                 fontSize = 11.sp
             )
         )
+        var tfv by remember { mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length))) }
+        var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+        LaunchedEffect(value) {
+            if (tfv.text != value) {
+                tfv = tfv.copy(text = value, selection = TextRange(value.length))
+            }
+        }
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = tfv,
+            onValueChange = { updated ->
+                tfv = updated
+                if (updated.text != value) onValueChange(updated.text)
+            },
+            onTextLayout = { layoutResult = it },
             textStyle = MaterialTheme.typography.bodySmall.copy(
                 color = textColor,
                 fontWeight = FontWeight.Normal,
                 lineHeight = 16.sp
             ),
             cursorBrush = SolidColor(if (isDark) ElectrumGold else Color(0xFF991B1B)),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .doubleClickWordSelect(
+                    key = label,
+                    getText = { tfv.text },
+                    getTextLayoutResult = { layoutResult },
+                    onSelectRange = { range -> tfv = tfv.copy(selection = range) }
+                ),
             decorationBox = { inner ->
-                if (value.isEmpty()) {
+                if (tfv.text.isEmpty()) {
                     Text(
                         text = placeholder,
                         style = MaterialTheme.typography.bodySmall.copy(color = mutedColor, fontSize = 11.sp)

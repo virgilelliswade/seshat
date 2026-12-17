@@ -1710,10 +1710,44 @@ class ScreenplayViewModel : ViewModel() {
         _uiState.update { current ->
             val toDelete = current.highlightedBlockIds
             if (toDelete.isEmpty()) return@update current
+            val firstDeletedIdx = current.blocks.indexOfFirst { toDelete.contains(it.id) }.coerceAtLeast(0)
             val remaining = current.blocks.filter { !toDelete.contains(it.id) }
             val finalBlocks = if (remaining.isEmpty()) listOf(ScreenplayBlock(type = BlockType.SCENE_HEADING)) else remaining
-            val nextFocus = finalBlocks.first().id
+            val nextFocusIdx = (firstDeletedIdx - 1).coerceIn(0, finalBlocks.lastIndex)
+            val nextFocus = finalBlocks[nextFocusIdx].id
             buildUpdatedState(current.copy(highlightedBlockIds = emptySet(), selectionAnchorBlockId = null), finalBlocks, focusedBlockId = nextFocus)
+        }
+    }
+
+    fun pasteTextOverHighlightedBlocks(pastedText: String) {
+        val cleaned = pastedText.replace("\r\n", "\n").trim()
+        if (cleaned.isEmpty()) return
+        _uiState.update { current ->
+            val toReplace = current.highlightedBlockIds
+            if (toReplace.isEmpty()) return@update current
+            val firstIdx = current.blocks.indexOfFirst { toReplace.contains(it.id) }
+            if (firstIdx == -1) return@update current
+            val fallbackType = current.blocks[firstIdx].type
+            val newBlocks = cleaned
+                .split(Regex("\n+"))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { line ->
+                    val inferredType = when {
+                        isSceneHeadingPrefix(line) -> BlockType.SCENE_HEADING
+                        line.startsWith("(") && line.endsWith(")") -> BlockType.PARENTHETICAL
+                        isTransitionTrigger(line) -> BlockType.TRANSITION
+                        else -> fallbackType
+                    }
+                    ScreenplayBlock(type = inferredType, text = line)
+                }
+            if (newBlocks.isEmpty()) return@update current
+            val mutable = current.blocks.toMutableList()
+            val before = mutable.subList(0, firstIdx).filter { !toReplace.contains(it.id) }
+            val after = mutable.subList(firstIdx, mutable.size).filter { !toReplace.contains(it.id) }
+            val finalBlocks = before + newBlocks + after
+            val focusId = newBlocks.last().id
+            buildUpdatedState(current.copy(highlightedBlockIds = emptySet(), selectionAnchorBlockId = null), finalBlocks, focusedBlockId = focusId)
         }
     }
 

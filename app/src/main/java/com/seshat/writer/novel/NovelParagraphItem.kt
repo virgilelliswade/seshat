@@ -65,6 +65,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -79,6 +80,7 @@ import com.seshat.writer.model.InlineFormatType
 import com.seshat.writer.ui.LocalEditorFormattingController
 import com.seshat.writer.ui.RichTextHelper
 import com.seshat.writer.ui.RichTextVisualTransformation
+import com.seshat.writer.ui.wordSelectAndCrossBlockDrag
 import com.seshat.writer.ui.theme.ElectrumGold
 import com.seshat.writer.ui.theme.LocalSeshatDarkTheme
 import com.seshat.writer.ui.theme.MainAppFontFamily
@@ -117,6 +119,7 @@ fun NovelParagraphItem(
     onDragHighlightStart: () -> Unit = {},
     onDragHighlightMove: (Float) -> Unit = {},
     onDragHighlightEnd: () -> Unit = {},
+    onClearHighlight: () -> Unit = {},
     onCoordinatesChanged: (LayoutCoordinates) -> Unit = {},
     onInsertDialogueVerb: (String) -> Unit,
     isEditable: Boolean = true,
@@ -180,6 +183,7 @@ fun NovelParagraphItem(
     var detectedPunctuation by remember { mutableStateOf<Char?>(null) }
     var suggestedVerbs by remember { mutableStateOf<List<String>>(emptyList()) }
     var itemCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
 
     val highlightBg = if (isHighlighted) Color(0xFFFEF3C7) else Color.Transparent
     val highlightBorder = if (isHighlighted) BorderStroke(1.dp, ElectrumGold.copy(alpha = 0.75f)) else null
@@ -371,10 +375,26 @@ fun NovelParagraphItem(
                             onNext = { onEnterPressed() },
                             onDone = { onEnterPressed() }
                         ),
+                        onTextLayout = { textLayoutResult = it },
                         modifier = Modifier
                             .fillMaxWidth(0.85f)
                             .focusRequester(focusRequester)
                             .onFocusChanged { if (it.isFocused) onFocused() }
+                            .wordSelectAndCrossBlockDrag(
+                                key = paragraph.id,
+                                getText = { textFieldValue.text },
+                                getTextLayoutResult = { textLayoutResult },
+                                onSelectRange = { range ->
+                                    textFieldValue = textFieldValue.copy(selection = range)
+                                },
+                                getBlockCoordinates = { itemCoordinates },
+                                onCrossBlockDragStart = onDragHighlightStart,
+                                onCrossBlockDragMove = onDragHighlightMove,
+                                onCrossBlockDragEnd = onDragHighlightEnd,
+                                onSingleTapClearMultiHighlight = {
+                                    if (isHighlighted) onClearHighlight()
+                                }
+                            )
                             .onPreviewKeyEvent { keyEvent ->
                                 if (keyEvent.type == KeyEventType.KeyDown) {
                                     val isCmdOrCtrl = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
@@ -556,10 +576,26 @@ fun NovelParagraphItem(
                                 innerTextField()
                             }
                         },
+                        onTextLayout = { textLayoutResult = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
                             .onFocusChanged { if (it.isFocused) onFocused() }
+                            .wordSelectAndCrossBlockDrag(
+                                key = paragraph.id,
+                                getText = { textFieldValue.text },
+                                getTextLayoutResult = { textLayoutResult },
+                                onSelectRange = { range ->
+                                    textFieldValue = textFieldValue.copy(selection = range)
+                                },
+                                getBlockCoordinates = { itemCoordinates },
+                                onCrossBlockDragStart = onDragHighlightStart,
+                                onCrossBlockDragMove = onDragHighlightMove,
+                                onCrossBlockDragEnd = onDragHighlightEnd,
+                                onSingleTapClearMultiHighlight = {
+                                    if (isHighlighted) onClearHighlight()
+                                }
+                            )
                             .onPreviewKeyEvent { keyEvent ->
                                 if (keyEvent.type == KeyEventType.KeyDown) {
                                     val isCmdOrCtrl = keyEvent.isCtrlPressed || keyEvent.isMetaPressed

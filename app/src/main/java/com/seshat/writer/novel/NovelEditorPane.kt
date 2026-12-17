@@ -33,6 +33,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -271,6 +279,67 @@ fun NovelEditorPane(
             modifier = modifier
                 .fillMaxSize()
                 .background(ambientWorkspaceBrush(LocalSeshatDarkTheme.current))
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type == KeyEventType.KeyDown && highlightedParagraphIds.isNotEmpty()) {
+                        val isCmdOrCtrl = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+                        val selParagraphs = currentChapter.paragraphs.filter { highlightedParagraphIds.contains(it.id) }
+                        if (keyEvent.key == Key.Backspace || keyEvent.key == Key.Delete) {
+                            val firstDelIdx = currentChapter.paragraphs.indexOfFirst { highlightedParagraphIds.contains(it.id) }.coerceAtLeast(0)
+                            val remaining = currentChapter.paragraphs.filter { !highlightedParagraphIds.contains(it.id) }
+                            val finalList = if (remaining.isEmpty()) listOf(NovelParagraph(type = NovelParagraphType.NARRATIVE, text = "")) else remaining
+                            val updatedCh = currentChapter.copy(paragraphs = finalList)
+                            val updatedChapters = manuscript.chapters.mapIndexed { i, ch -> if (i == activeChapterIndex) updatedCh else ch }
+                            onUpdateManuscript(manuscript.copy(chapters = updatedChapters))
+                            highlightedParagraphIds = emptySet()
+                            highlightAnchorParagraphId = null
+                            focusedParagraphId = finalList[(firstDelIdx - 1).coerceIn(0, finalList.lastIndex)].id
+                            return@onPreviewKeyEvent true
+                        }
+                        if (isCmdOrCtrl && keyEvent.key == Key.C) {
+                            clipboardManager.setText(AnnotatedString(selParagraphs.joinToString("\n\n") { it.text }))
+                            return@onPreviewKeyEvent true
+                        }
+                        if (isCmdOrCtrl && keyEvent.key == Key.X && !keyEvent.isShiftPressed) {
+                            clipboardManager.setText(AnnotatedString(selParagraphs.joinToString("\n\n") { it.text }))
+                            val firstDelIdx = currentChapter.paragraphs.indexOfFirst { highlightedParagraphIds.contains(it.id) }.coerceAtLeast(0)
+                            val remaining = currentChapter.paragraphs.filter { !highlightedParagraphIds.contains(it.id) }
+                            val finalList = if (remaining.isEmpty()) listOf(NovelParagraph(type = NovelParagraphType.NARRATIVE, text = "")) else remaining
+                            val updatedCh = currentChapter.copy(paragraphs = finalList)
+                            val updatedChapters = manuscript.chapters.mapIndexed { i, ch -> if (i == activeChapterIndex) updatedCh else ch }
+                            onUpdateManuscript(manuscript.copy(chapters = updatedChapters))
+                            highlightedParagraphIds = emptySet()
+                            highlightAnchorParagraphId = null
+                            focusedParagraphId = finalList[(firstDelIdx - 1).coerceIn(0, finalList.lastIndex)].id
+                            return@onPreviewKeyEvent true
+                        }
+                        if (isCmdOrCtrl && keyEvent.key == Key.V) {
+                            val clipText = clipboardManager.getText()?.text?.replace("\r\n", "\n")?.trim()
+                            if (!clipText.isNullOrBlank()) {
+                                val firstIdx = currentChapter.paragraphs.indexOfFirst { highlightedParagraphIds.contains(it.id) }
+                                if (firstIdx != -1) {
+                                    val pastedParas = clipText.split(Regex("\n+")).map { it.trim() }.filter { it.isNotEmpty() }
+                                        .map { NovelParagraph(type = NovelParagraphType.NARRATIVE, text = it) }
+                                    val before = currentChapter.paragraphs.subList(0, firstIdx).filter { !highlightedParagraphIds.contains(it.id) }
+                                    val after = currentChapter.paragraphs.subList(firstIdx, currentChapter.paragraphs.size).filter { !highlightedParagraphIds.contains(it.id) }
+                                    val finalList = before + pastedParas + after
+                                    val updatedCh = currentChapter.copy(paragraphs = finalList)
+                                    val updatedChapters = manuscript.chapters.mapIndexed { i, ch -> if (i == activeChapterIndex) updatedCh else ch }
+                                    onUpdateManuscript(manuscript.copy(chapters = updatedChapters))
+                                    highlightedParagraphIds = emptySet()
+                                    highlightAnchorParagraphId = null
+                                    focusedParagraphId = pastedParas.lastOrNull()?.id
+                                    return@onPreviewKeyEvent true
+                                }
+                            }
+                        }
+                        if (keyEvent.key == Key.Escape) {
+                            highlightedParagraphIds = emptySet()
+                            highlightAnchorParagraphId = null
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    false
+                }
         ) {
         Column(
             modifier = Modifier.fillMaxSize()
@@ -676,6 +745,10 @@ fun NovelEditorPane(
                                         },
                                         onFocused = {
                                             focusedParagraphId = paragraph.id
+                                        },
+                                        onClearHighlight = {
+                                            highlightedParagraphIds = emptySet()
+                                            highlightAnchorParagraphId = null
                                         },
                                         onInsertDialogueVerb = { verb ->
                                             // Verb inserted

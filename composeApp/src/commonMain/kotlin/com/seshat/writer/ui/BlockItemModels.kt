@@ -154,6 +154,7 @@ class EditorCanvasActions(
     fun expandHighlightDown(id: String) = viewModel.expandHighlightDown(id)
     fun expandHighlightUp(id: String) = viewModel.expandHighlightUp(id)
     fun deleteHighlight() = viewModel.deleteHighlightedBlocks()
+    fun pasteOverHighlight(pastedText: String) = viewModel.pasteTextOverHighlightedBlocks(pastedText)
     fun makeDualDialogue() = viewModel.makeDualDialogue()
     fun separateDualDialogue() = viewModel.separateDualDialogue()
     fun isDualDialogueCandidate(highlightedIds: Set<String>) = viewModel.isDualDialogueCandidate(highlightedIds)
